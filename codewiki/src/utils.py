@@ -1,7 +1,8 @@
 import os
 import json
 from typing import Any, Optional, Dict
-
+from pathlib import Path
+import codecs
 
 # ------------------------------------------------------------
 # ---------------------- File Manager ---------------------
@@ -10,6 +11,8 @@ from typing import Any, Optional, Dict
 
 class FileManager:
     """Handles file I/O operations."""
+
+    CP1251_EXTENSIONS = {".c", ".cpp", ".h", ".hpp", ".rc", ".idl", ".asm", ".inc", ".muidb"}
 
     @staticmethod
     def ensure_directory(path: str) -> None:
@@ -39,8 +42,18 @@ class FileManager:
 
     @staticmethod
     def load_text(filepath: str) -> str:
-        """Load text content from file."""
-        with open(filepath, "r", encoding="utf-8") as f:
+        """Load text content from file, using UTF-8-SIG for BOM or CP1251 for specific extensions."""
+        with open(filepath, "rb") as f:
+            has_bom = f.read(3) == codecs.BOM_UTF8
+
+        if has_bom:
+            encoding = "utf-8-sig"
+        elif Path(filepath).suffix.lower() in FileManager.CP1251_EXTENSIONS:
+            encoding = "cp1251"
+        else:
+            encoding = "utf-8"
+
+        with open(filepath, "r", encoding=encoding) as f:
             return f.read()
 
 
