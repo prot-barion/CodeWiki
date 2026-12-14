@@ -40,29 +40,29 @@ class FileManager:
             f.write(content)
 
     @staticmethod
-    def load_text(filepath: str | Path, newline: str | None = None) -> str:
-        """Load text using BOM detection, strict UTF-8, then cp1251 fallback."""
-        path = Path(filepath)
-        raw = path.read_bytes()
-
+    def decode_bytes(raw: bytes, newline: str | None = None) -> str:
         if raw.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
             text = raw.decode("utf-32")
         elif raw.startswith(codecs.BOM_UTF8):
             text = raw.decode("utf-8-sig")
         elif raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
             text = raw.decode("utf-16")
-        elif path.suffix.lower() == ".muidb":
-            text = raw.decode("utf-16-le")
         else:
             try:
                 text = raw.decode("utf-8")
             except UnicodeDecodeError:
-                text = raw.decode("cp1251", errors="replace")
+                try:
+                    text = raw.decode("cp1251")
+                except UnicodeDecodeError:
+                    text = raw.decode("cp1251", errors="replace")
 
         if newline == "":
             return text
 
         return io.StringIO(text, newline=newline).read()
 
+    @staticmethod
+    def load_text(filepath: str | Path, newline: str | None = None) -> str:
+        return FileManager.decode_bytes(Path(filepath).read_bytes(), newline=newline)
 
 file_manager = FileManager()

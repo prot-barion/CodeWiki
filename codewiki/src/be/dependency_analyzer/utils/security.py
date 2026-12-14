@@ -1,6 +1,7 @@
 import os
+import codecs
 from pathlib import Path
-
+from codewiki.src.utils import FileManager
 
 def _inside(base: Path, target: Path) -> bool:
     base_r = base.resolve()
@@ -20,24 +21,21 @@ def assert_safe_path(base_dir: Path, target: Path):
         raise PermissionError(f"Path escapes repo: {target} -> {target.resolve()}")
 
 
-def safe_open_text(base_dir: Path, target: Path, encoding="utf-8"):
+def safe_open_text(base_dir: Path, target: Path):
     assert_safe_path(base_dir, target)
     flags = os.O_RDONLY
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
     fd = os.open(str(target), flags)
-    try:
-        with os.fdopen(fd, "r", encoding=encoding, errors="replace") as f:
-            return f.read()
-    finally:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
+    with os.fdopen(fd, "rb") as f:
+        raw = f.read()
+    return FileManager.decode_bytes(raw)
 
 
 def safe_read_head(
-    base_dir: Path, target: Path, max_bytes: int, encoding="utf-8"
+    base_dir: Path, target: Path, max_bytes: int
 ) -> tuple[str, int, bool]:
     """Read at most ``max_bytes`` of ``target`` with the same symlink/escape checks
     as :func:`safe_open_text`.
@@ -49,15 +47,44 @@ def safe_read_head(
     flags = os.O_RDONLY
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
     fd = os.open(str(target), flags)
+
     try:
         total_size = os.fstat(fd).st_size
-        data = os.read(fd, max(0, int(max_bytes)))
+        raw = os.read(fd, max(0, int(max_bytes)))
     finally:
         try:
             os.close(fd)
         except OSError:
             pass
-    if b"\0" in data:
+
+    encoding = ""
+    if raw.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        encoding = "utf-32"
+    elif raw.startswith(codecs.BOM_UTF8):
+        encoding = "utf-8-sig"
+    elif raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        encoding = "utf-16"
+
+    is_utf16_or_32 = encoding in ["utf-16", "utf-32"]
+    if not is_utf16_or_32 and b"\0" in raw:
         return "", total_size, True
-    return data.decode(encoding, errors="replace"), total_size, False
+
+    if encoding:
+        try:
+            return raw.decode(encoding=encoding), total_size, False
+        except UnicodeDecodeError as e:
+            # e.start содержит индекс начала ошибочной последовательности байтов
+            return raw[:e.start].decode(encoding=encoding), total_size, False
+    else:
+        try:
+            return raw.decode("utf-8"), total_size, False
+        except UnicodeDecodeError as e:
+            if e.start > 0 and e.start >= (max_bytes - 4):
+                return raw[:e.start].decode(encoding="utf-8"), total_size, False
+            try:
+                return raw.decode("cp1251"), total_size, False
+            except UnicodeDecodeError:
+                return raw.decode("cp1251", errors="replace"), total_size, False

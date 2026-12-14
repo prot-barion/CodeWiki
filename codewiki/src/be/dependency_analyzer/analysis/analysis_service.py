@@ -285,7 +285,7 @@ class AnalysisService:
                 try:
                     assert_safe_path(base, p)
                     logger.debug(f"Found README file at {p}")
-                    return safe_open_text(base, p, encoding="utf-8")
+                    return safe_open_text(base, p)
                 except Exception as e:  # noqa: BLE001 — README loading is best-effort
                     logger.warning(f"Skipping unsafe/ unreadable README at {p}: {e}")
                     return None
