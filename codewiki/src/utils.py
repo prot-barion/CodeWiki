@@ -12,7 +12,10 @@ import codecs
 class FileManager:
     """Handles file I/O operations."""
 
-    CP1251_EXTENSIONS = {".c", ".cpp", ".h", ".hpp", ".rc", ".idl", ".asm", ".inc", ".muidb"}
+    CP1251_EXTENSIONS = {
+        ".c", ".cpp", ".h", ".hpp",
+        ".rc", ".idl", ".asm", ".inc"
+    }
 
     @staticmethod
     def ensure_directory(path: str) -> None:
@@ -42,16 +45,39 @@ class FileManager:
 
     @staticmethod
     def load_text(filepath: str) -> str:
-        """Load text content from file, using UTF-8-SIG for BOM or CP1251 for specific extensions."""
-        with open(filepath, "rb") as f:
-            has_bom = f.read(3) == codecs.BOM_UTF8
+        """Load text using BOM detection first, then extension-based encoding."""
 
-        if has_bom:
+        # Проверяем сигнатуру BOM
+        with open(filepath, "rb") as f:
+            bom = f.read(4)
+
+        # BOM всегда имеет приоритет над расширением.
+        # UTF-32 проверяется раньше UTF-16, поскольку
+        # BOM UTF-32 LE начинается с BOM UTF-16 LE.
+        if bom.startswith(codecs.BOM_UTF32_LE) or \
+           bom.startswith(codecs.BOM_UTF32_BE):
+            encoding = "utf-32"
+
+        elif bom.startswith(codecs.BOM_UTF8):
             encoding = "utf-8-sig"
-        elif Path(filepath).suffix.lower() in FileManager.CP1251_EXTENSIONS:
-            encoding = "cp1251"
+
+        elif bom.startswith(codecs.BOM_UTF16_LE) or \
+             bom.startswith(codecs.BOM_UTF16_BE):
+            encoding = "utf-16"
+
         else:
-            encoding = "utf-8"
+            # BOM отсутствует — определяем кодировку по расширению
+            extension = Path(filepath).suffix.lower()
+
+            if extension == ".muidb":
+                # UTF-16 LE по умолчанию, если BOM отсутствует
+                encoding = "utf-16-le"
+
+            elif extension in FileManager.CP1251_EXTENSIONS:
+                encoding = "cp1251"
+
+            else:
+                encoding = "utf-8"
 
         with open(filepath, "r", encoding=encoding) as f:
             return f.read()
