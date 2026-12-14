@@ -3,6 +3,7 @@ import json
 from typing import Any, Optional, Dict
 from pathlib import Path
 import codecs
+import io
 
 # ------------------------------------------------------------
 # ---------------------- File Manager ---------------------
@@ -11,11 +12,6 @@ import codecs
 
 class FileManager:
     """Handles file I/O operations."""
-
-    CP1251_EXTENSIONS = {
-        ".c", ".cpp", ".h", ".hpp",
-        ".rc", ".idl", ".asm", ".inc"
-    }
 
     @staticmethod
     def ensure_directory(path: str) -> None:
@@ -44,43 +40,29 @@ class FileManager:
             f.write(content)
 
     @staticmethod
-    def load_text(filepath: str) -> str:
-        """Load text using BOM detection first, then extension-based encoding."""
+    def load_text(filepath: str | Path, newline: str | None = None) -> str:
+        """Load text using BOM detection, strict UTF-8, then cp1251 fallback."""
+        path = Path(filepath)
+        raw = path.read_bytes()
 
-        # Проверяем сигнатуру BOM
-        with open(filepath, "rb") as f:
-            bom = f.read(4)
-
-        # BOM всегда имеет приоритет над расширением.
-        # UTF-32 проверяется раньше UTF-16, поскольку
-        # BOM UTF-32 LE начинается с BOM UTF-16 LE.
-        if bom.startswith(codecs.BOM_UTF32_LE) or \
-           bom.startswith(codecs.BOM_UTF32_BE):
-            encoding = "utf-32"
-
-        elif bom.startswith(codecs.BOM_UTF8):
-            encoding = "utf-8-sig"
-
-        elif bom.startswith(codecs.BOM_UTF16_LE) or \
-             bom.startswith(codecs.BOM_UTF16_BE):
-            encoding = "utf-16"
-
+        if raw.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+            text = raw.decode("utf-32")
+        elif raw.startswith(codecs.BOM_UTF8):
+            text = raw.decode("utf-8-sig")
+        elif raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            text = raw.decode("utf-16")
+        elif path.suffix.lower() == ".muidb":
+            text = raw.decode("utf-16-le")
         else:
-            # BOM отсутствует — определяем кодировку по расширению
-            extension = Path(filepath).suffix.lower()
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                text = raw.decode("cp1251", errors="replace")
 
-            if extension == ".muidb":
-                # UTF-16 LE по умолчанию, если BOM отсутствует
-                encoding = "utf-16-le"
+        if newline == "":
+            return text
 
-            elif extension in FileManager.CP1251_EXTENSIONS:
-                encoding = "cp1251"
-
-            else:
-                encoding = "utf-8"
-
-        with open(filepath, "r", encoding=encoding) as f:
-            return f.read()
+        return io.StringIO(text, newline=newline).read()
 
 
 file_manager = FileManager()

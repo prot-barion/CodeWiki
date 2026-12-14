@@ -19,6 +19,7 @@ from pydantic_ai import RunContext, Tool
 
 from ..utils import validate_and_repair_mermaid_diagrams, validate_mermaid_diagrams
 from .deps import CodeWikiDeps
+from codewiki.src.utils import FileManager
 
 # Configure logging and monitoring
 
@@ -791,33 +792,19 @@ class EditTool:
         )
 
     def read_file(self, path: Path):
-        """Read the content of a file from a given path; raise a ToolError if an error occurs."""
-        encodings = [
-            (None, None),
-            ("utf-8", None),
-            ("latin-1", None),
-            ("utf-8", "replace"),
-        ]
-        exception = None
-        for self._encoding, errors in encodings:
-            try:
-                with path.open(encoding=self._encoding, errors=errors, newline="") as stream:
-                    text = stream.read()
-            except UnicodeDecodeError as e:
-                exception = e
-            else:
-                break
-        else:
+        """Read the content of a file from a given path."""
+        try:
+            return FileManager.load_text(path, newline="")
+        except UnicodeDecodeError as e:
             self.logs.append(
-                f"Ran into UnicodeDecodeError {exception} while trying to read {self._get_display_path(path)}"
+                f"Ran into UnicodeDecodeError {e} while trying to read {self._get_display_path(path)}"
             )
             return
-        return text
 
     def write_file(self, path: Path, file: str):
         """Write the content of a file to a given path; raise a ToolError if an error occurs."""
         try:
-            with path.open("w", encoding=self._encoding or "utf-8", newline="") as stream:
+            with path.open("w", encoding="utf-8", newline="") as stream:
                 stream.write(file)
             self.did_write = True
             return True

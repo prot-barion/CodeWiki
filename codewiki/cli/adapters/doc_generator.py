@@ -710,5 +710,5 @@ class CLIDocumentationGenerator:
         metadata_path = self.output_dir / "metadata.json"
         if not metadata_path.exists():
             # Create our own if backend didn't
-            with open(metadata_path, "w") as f:
+            with open(metadata_path, "w", encoding="utf-8") as f:
                 f.write(self.job.to_json())
