@@ -16,6 +16,8 @@ from codewiki.src.be.mermaid_support import (
 )
 import tiktoken
 
+#SM: 2026-12-12 Работа только с локальными или собственными сервисами
+os.environ.setdefault("MERMAID_INK_SERVER", "http://127.0.0.1:3000")
 
 logger = logging.getLogger(__name__)
 
