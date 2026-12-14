@@ -314,12 +314,16 @@ def create_fallback_models(config: Config) -> FallbackModel:
     from codewiki.src.be.api_usage import UsageModel
 
     main = UsageModel(create_main_model(config), config.main_model)
-    fallback = UsageModel(create_fallback_model(config), config.fallback_model)
     # The default fallback_on (ModelAPIError, or ModelHTTPError on older pydantic-ai)
     # misses UnexpectedModelBehavior, which pydantic-ai raises for a 200 response whose
     # body does not parse (e.g. choices=None from an OpenAI-compatible gateway); without
     # it such a response skips the fallback model.
-    return FallbackModel(main, fallback, fallback_on=(ModelAPIError, UnexpectedModelBehavior))
+    if config.fallback_model:
+        fallback = UsageModel(create_fallback_model(config), config.fallback_model)
+        return FallbackModel(main, fallback, fallback_on=(ModelAPIError, UnexpectedModelBehavior))
+    else:
+        return FallbackModel(main)
+
 
 
 def create_openai_client(config: Config) -> OpenAI:

@@ -224,7 +224,8 @@ class Configuration:
             validate_url(self.base_url)
         validate_model_name(self.main_model)
         validate_model_name(self.cluster_model)
-        validate_model_name(self.fallback_model)
+        if self.fallback_model:
+            validate_model_name(self.fallback_model)
 
     def to_dict(self) -> dict:
         """Convert to dictionary."""
@@ -309,7 +310,8 @@ class Configuration:
         if is_caw_provider(self.provider):
             return bool(self.main_model)
         has_url = bool(self.base_url) or not needs_base_url(self.provider)
-        return bool(has_url and self.main_model and self.cluster_model and self.fallback_model)
+#        return bool(has_url and self.main_model and self.cluster_model and self.fallback_model)
+        return bool(has_url and self.main_model and self.cluster_model)
 
     def to_backend_config(
         self,
