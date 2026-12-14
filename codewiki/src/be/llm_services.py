@@ -29,6 +29,11 @@ from openai import OpenAI, BadRequestError
 from codewiki.src.be.backend import is_google_provider
 from codewiki.src.config import Config
 
+import re
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ThinkingPart
+from pydantic_ai.models import ModelRequestParameters
+from pydantic_ai.settings import ModelSettings
+
 logger = logging.getLogger(__name__)
 
 # (base_url, model_name) pairs whose provider rejected cache_control markers.
@@ -39,6 +44,34 @@ _CACHE_UNSUPPORTED: set = set()
 
 _EPHEMERAL_CACHE = {"type": "ephemeral"}
 
+# SM 2026-12-12 strip think
+_THINK_PATTERN = re.compile(r"<think>.*?</think>\s*", flags=re.DOTALL)
+
+def _strip_thinking_history(messages: list[ModelMessage]) -> list[ModelMessage]:
+#  Удаляет блоки рассуждений модели из прошлых сообщений перед отправкой в LLM
+    cleaned_messages: list[ModelMessage] = []
+    for msg in messages:
+        if isinstance(msg, ModelResponse):
+            new_parts = []
+            for part in msg.parts:
+                if isinstance(part, ThinkingPart):
+                    continue
+                if isinstance(part, TextPart):
+                    cleaned_text = _THINK_PATTERN.sub("", part.content)
+                    if cleaned_text:
+                        new_parts.append(TextPart(content=cleaned_text))
+                else:
+                    new_parts.append(part)
+            cleaned_messages.append(
+                ModelResponse(
+                    parts=new_parts,
+                    model_name=msg.model_name,
+                    timestamp=msg.timestamp,
+                )
+            )
+        else:
+            cleaned_messages.append(msg)
+    return cleaned_messages
 
 def _add_cache_control_to_message(message) -> None:
     """Attach an ephemeral ``cache_control`` marker to an OpenAI-format message in place.
@@ -116,6 +149,16 @@ class CompatibleOpenAIModel(OpenAIChatModel):
     choices[].index set to None instead of an integer. This subclass
     fixes those fields before pydantic validation runs.
     """
+
+    # SM 2026-12-12 strip think
+    async def request(
+        self,
+        messages: list[ModelMessage],
+        model_settings: ModelSettings | None,
+        model_request_parameters: ModelRequestParameters,
+    ) -> ModelResponse:
+        cleaned_messages = _strip_thinking_history(messages)
+        return await super().request(cleaned_messages, model_settings, model_request_parameters)
 
     def _validate_completion(self, response: chat.ChatCompletion) -> chat.ChatCompletion:
         # Patch choices[].index: None -> sequential integer (0, 1, 2, ...)
